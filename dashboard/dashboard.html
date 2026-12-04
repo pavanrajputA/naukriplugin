@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Resdex Candidate Manager</title>
+  <link rel="stylesheet" href="dashboard.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="../icons/icon48.png" alt="" width="32" height="32" />
+      <div>
+        <h1>Resdex Candidate Manager</h1>
+        <p>Local candidate database · nothing leaves this computer</p>
+      </div>
+    </div>
+    <div class="collection">
+      <span id="collStatus" class="pill idle"><span class="dot"></span><span id="collStatusText">Idle</span></span>
+      <button id="btnStart" class="btn primary">▶ Start Collection</button>
+      <button id="btnPause" class="btn">❚❚ Pause</button>
+      <button id="btnResume" class="btn">▶ Resume</button>
+      <button id="btnStop" class="btn danger-outline">■ Stop</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="cards">
+      <div class="card"><span class="card-label">Total Candidates</span><strong id="statTotal">0</strong><span class="card-foot" id="statTotalFoot">in local database</span></div>
+      <div class="card"><span class="card-label">Duplicates Detected</span><strong id="statDup">0</strong><span class="card-foot">merged, not re-added</span></div>
+      <div class="card"><span class="card-label">Failed Records</span><strong id="statFail">0</strong><span class="card-foot">rows without name or ID</span></div>
+      <div class="card"><span class="card-label">Collection Sessions</span><strong id="statSessions">0</strong><span class="card-foot">imports and captures</span></div>
+    </section>
+
+    <section class="actions">
+      <label class="btn primary" for="fileInput" title="Import an Excel or CSV file exported from Naukri Resdex">⬆ Import Naukri Export (.xlsx / .xls / .csv)</label>
+      <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" multiple hidden />
+      <button id="btnExportXlsx" class="btn">⬇ Export Excel</button>
+      <button id="btnExportCsv" class="btn">⬇ Export CSV</button>
+      <span id="exportScope" class="muted"></span>
+    </section>
+
+    <section id="progress" class="progress hidden" aria-live="polite">
+      <div class="progress-head"><span id="progressLabel">Working…</span><span id="progressPct">0%</span></div>
+      <div class="bar"><div id="progressBar"></div></div>
+    </section>
+    <section id="importReport" class="report hidden"></section>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="candidates" role="tab">Candidates</button>
+      <button class="tab" data-tab="history" role="tab">Collection History</button>
+      <button class="tab" data-tab="failures" role="tab">Failed Records</button>
+      <button class="tab" data-tab="settings" role="tab">Privacy &amp; Data</button>
+    </nav>
+
+    <!-- Candidates -->
+    <section class="panel" id="tab-candidates">
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="Search name, email, mobile, skills, company…" autocomplete="off" />
+        <select id="filterLocation"><option value="">All locations</option></select>
+        <input id="filterSkill" type="search" placeholder="Skill contains…" autocomplete="off" />
+        <select id="filterSource">
+          <option value="">All sources</option>
+          <option value="import">Imported files</option>
+          <option value="capture">Browser capture</option>
+        </select>
+        <button id="btnClearFilters" class="btn small">Clear filters</button>
+      </div>
+      <div id="selectionBar" class="selection hidden">
+        <span id="selectionText"></span>
+        <button id="btnSelectAllMatching" class="link">Select all matching</button>
+        <button id="btnClearSelection" class="link">Clear selection</button>
+        <button id="btnDeleteSelected" class="btn small danger">Delete selected</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="chk"><input type="checkbox" id="chkPage" title="Select this page" /></th>
+              <th data-sort="name">Candidate</th>
+              <th data-sort="designation">Designation / Company</th>
+              <th data-sort="totalExperience">Experience</th>
+              <th data-sort="currentLocation">Location</th>
+              <th>Skills</th>
+              <th data-sort="currentCtc">CTC</th>
+              <th data-sort="noticePeriod">Notice</th>
+              <th>Contact</th>
+              <th data-sort="collectedAt">Added</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div id="empty" class="empty hidden">
+          <h3>No candidates yet</h3>
+          <p>Import an Excel/CSV file exported from Resdex, or click <b>Start Collection</b> and open candidate profiles in Resdex.</p>
+        </div>
+      </div>
+      <div class="pager">
+        <span id="pageInfo" class="muted"></span>
+        <div>
+          <label class="muted">Rows
+            <select id="pageSize"><option>25</option><option selected>50</option><option>100</option><option>250</option></select>
+          </label>
+          <button id="btnPrev" class="btn small">‹ Prev</button>
+          <span id="pageNum" class="muted"></span>
+          <button id="btnNext" class="btn small">Next ›</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- History -->
+    <section class="panel hidden" id="tab-history">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Started</th><th>Type</th><th>Source</th><th>Status</th><th>Added</th><th>Duplicates</th><th>Failed</th><th>Ended</th></tr></thead>
+          <tbody id="historyRows"></tbody>
+        </table>
+        <div id="historyEmpty" class="empty hidden"><p>No collection sessions yet.</p></div>
+      </div>
+    </section>
+
+    <!-- Failures -->
+    <section class="panel hidden" id="tab-failures">
+      <div class="toolbar"><span class="muted">Only the location and reason are stored for failed rows, never the row’s personal data.</span><button id="btnClearFailures" class="btn small">Clear failed records</button></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>When</th><th>Source</th><th>File / Sheet</th><th>Row</th><th>Reason</th></tr></thead>
+          <tbody id="failureRows"></tbody>
+        </table>
+        <div id="failuresEmpty" class="empty hidden"><p>No failed records.</p></div>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section class="panel hidden" id="tab-settings">
+      <div class="settings">
+        <h3>Where your data lives</h3>
+        <ul>
+          <li>All candidate data is stored in this Chrome profile’s IndexedDB on your Mac.</li>
+          <li>The extension makes no network requests and has no server.</li>
+          <li>Your Naukri password is never read or stored. You log in to Resdex yourself.</li>
+          <li>Candidate details are never written to the console or logs.</li>
+          <li>Removing the extension from Chrome also deletes its stored data.</li>
+        </ul>
+        <h3>Delete all data</h3>
+        <p>Permanently deletes every candidate, all collection history and all failed records. Export first if you need a copy.</p>
+        <button id="btnDeleteAll" class="btn danger">Delete all data</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Candidate details -->
+  <div id="drawer" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <div class="drawer-backdrop" data-close></div>
+    <aside class="drawer-panel">
+      <header><h2 id="drawerTitle">Candidate</h2><button class="icon" data-close title="Close">✕</button></header>
+      <dl id="drawerBody"></dl>
+      <footer>
+        <a id="drawerLink" class="btn" target="_blank" rel="noopener noreferrer">Open profile in Resdex</a>
+        <button id="drawerDelete" class="btn danger">Delete candidate</button>
+      </footer>
+    </aside>
+  </div>
+
+  <!-- Confirm dialog -->
+  <dialog id="confirm">
+    <form method="dialog">
+      <h3 id="confirmTitle">Are you sure?</h3>
+      <p id="confirmText"></p>
+      <menu><button value="cancel" class="btn">Cancel</button><button value="ok" class="btn danger" id="confirmOk">Delete</button></menu>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <script src="../lib/xlsx.full.min.js"></script>
+  <script src="dashboard.js" type="module"></script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Resdex Candidate Manager</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <img src="../icons/icon48.png" alt="" width="28" height="28" />
+    <div>
+      <h1>Resdex Candidate Manager</h1>
+      <p class="sub">Data stays on this computer</p>
+    </div>
+  </header>
+
+  <section class="status">
+    <span id="statusDot" class="dot"></span>
+    <span id="statusText">Loading…</span>
+  </section>
+
+  <section class="stats">
+    <div><strong id="statTotal">–</strong><span>Candidates</span></div>
+    <div><strong id="statDup">–</strong><span>Duplicates</span></div>
+    <div><strong id="statFail">–</strong><span>Failed</span></div>
+  </section>
+
+  <section class="controls">
+    <button id="btnStart" class="primary">Start</button>
+    <button id="btnPause">Pause</button>
+    <button id="btnResume">Resume</button>
+    <button id="btnStop" class="danger">Stop</button>
+  </section>
+
+  <button id="btnCapture" class="wide">Save profile on this tab</button>
+  <button id="btnDashboard" class="wide primary">Open Dashboard</button>
+  <p id="msg" class="msg" role="status"></p>
+
+  <script src="popup.js" type="module"></script>
+</body>
+</html>

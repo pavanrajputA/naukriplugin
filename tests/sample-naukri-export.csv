@@ -1,0 +1,6 @@
+Name,Email ID,Mobile No.,Current Designation,Current Company,Total Experience,Relevant Experience,Current Location,Preferred Locations,Key Skills,Highest Qualification,Current CTC,Expected CTC,Notice Period,Resume Headline,Profile URL
+Test Candidate One,test.one@example.com,9000000001,Software Engineer,Example Tech,4 Years,3 Years,Bengaluru,"Bengaluru, Pune","Java, Spring Boot, SQL",B.Tech,12 Lacs,16 Lacs,30 Days,Backend developer,https://resdex.naukri.com/example/1
+Test Candidate Two,test.two@example.com,9000000002,QA Analyst,Sample Systems,2 Years,2 Years,Pune,Pune,"Selenium, TestNG",B.E.,6 Lacs,8 Lacs,15 Days,QA automation,
+Test Candidate One,TEST.ONE@example.com,,,,,,,,,,,,,,
+,,,Data Analyst,Nameless Co,3 Years,,Delhi,,,,,,,,
+Test Candidate Three,,98XXXXXX03,Product Manager,Demo Corp,8 Years,,Mumbai,Mumbai,"Roadmaps, Agile",MBA,30 Lacs,,90 Days,,
