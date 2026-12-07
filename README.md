@@ -30,7 +30,8 @@ removes duplicates, and exports clean Excel/CSV files.
 - Search across all fields, filters by location, skill and source, sortable columns, pagination (25–250 rows)
 - Candidate detail panel with all 18 fields; delete one, delete selected, or **Delete all data**
 - Export **selected**, **filtered**, or **all** candidates (the label next to the buttons shows which)
-- Duplicate detection: Profile ID → email → mobile (last 10 digits). Without any of these, it falls back to name + company + designation.
+- Duplicate detection: Profile ID → email → mobile (last 10 digits). Without any of these, it falls back to name + company + designation
+  (or name + location + experience). A contact you reveal later with **View phone number** is merged into the row already saved from the search list.
   Duplicates are **merged**: blank fields are filled in, and existing data is never overwritten.
 - Failed records (rows with no name and no ID/email/mobile) are logged with file, sheet, row and reason only
 - State survives closing Chrome: data is in IndexedDB and the collection status is in `chrome.storage.local`
@@ -54,6 +55,20 @@ CSV uses the same 14 columns, is UTF-8 with BOM (opens correctly in Excel), and 
 6. If a Resdex tab was already open, **refresh it once** so the Save profile button appears.
 
 To update after code changes: on `chrome://extensions`, click the **↻ reload** icon on the extension card, then refresh any Resdex tabs.
+
+## Install on another computer
+
+1. Open https://github.com/pavanrajputA/naukriplugin → green **Code** button → **Download ZIP**
+   (or `git clone https://github.com/pavanrajputA/naukriplugin.git`).
+2. Double-click the ZIP to unzip it, and move the folder somewhere permanent, e.g. `Documents`.
+   Chrome loads the extension from this folder, so don't delete it.
+3. Follow **Install on a Mac** above and choose the unzipped folder.
+   On Windows the steps are the same: `chrome://extensions` → Developer mode → Load unpacked.
+4. Data does **not** travel with the extension (each computer has its own local database).
+   To move candidates: **Export Excel** on the old computer → **Import Naukri Export** on the new one.
+   Duplicates are skipped automatically.
+5. Updating later: download the new ZIP (or `git pull`), replace the folder, then click ↻ reload on
+   `chrome://extensions` and refresh the Resdex tab.
 
 ## Daily use
 

@@ -299,11 +299,18 @@
       } catch { /* ignore bad URLs */ }
       break;
     }
-    // Contacts are hidden behind "View phone number" on the list: left blank on purpose.
+    // Contacts appear only after the recruiter clicks "View phone number"
+    // themselves. Pick them up when visible; masked numbers never match.
+    const cardText = textOf(card);
+    rec.email = validEmail(cardText) || '';
+    for (const a of card.querySelectorAll('a[href^="mailto:"]')) if (!rec.email) rec.email = validEmail(a.getAttribute('href').slice(7));
+    const phone = cardText.match(/(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)/);
+    rec.mobile = (phone && validMobile(phone[0])) || '';
+    for (const a of card.querySelectorAll('a[href^="tel:"]')) if (!rec.mobile) rec.mobile = validMobile(a.getAttribute('href').slice(4));
     return rec;
   }
 
-  const cardSig = (r) => [r.name, r.totalExperience, r.currentCtc, r.currentLocation, r.company].map((v) => (v || '').toLowerCase()).join('|');
+  const cardSig = (r) => [r.name, r.totalExperience, r.currentCtc, r.currentLocation, r.company, r.mobile, r.email].map((v) => (v || '').toLowerCase()).join('|');
 
   function extractList() {
     return findCards().map(extractCard).filter((r) => r.name);
