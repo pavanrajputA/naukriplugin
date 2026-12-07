@@ -85,7 +85,8 @@ const handlers = {
     const c = await getCollection();
     if (msg.mode === 'auto' && c.status !== 'running') return { ok: false, ignored: true };
     const sessionId = c.status === 'idle' ? await getManualSessionId() : c.sessionId;
-    const result = await upsertBatch([{ record: msg.record }], { sessionId, source: 'capture' });
+    const records = Array.isArray(msg.records) ? msg.records : [msg.record];
+    const result = await upsertBatch(records.map((record) => ({ record })), { sessionId, source: 'capture' });
     broadcast();
     return { ok: true, result };
   },

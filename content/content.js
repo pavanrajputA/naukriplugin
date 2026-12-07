@@ -173,10 +173,146 @@
   // Auto-capture only on pages that clearly look like a single candidate profile.
   const looksLikeProfile = (rec) => Boolean(rec.name) && filledCount(rec) >= 4;
 
+  // ---------- Search results list (many candidate cards on one page) ----------
+  // Card labels as shown on Resdex search results.
+  const CARD_LABELS = new Map([
+    ['current', 'current'], ['previous', 'previous'], ['education', 'education'],
+    ['pref. locations', 'preferredLocation'], ['pref locations', 'preferredLocation'], ['preferred locations', 'preferredLocation'], ['pref. location', 'preferredLocation'],
+    ['key skills', 'skills'], ['skills', 'skills'], ['may also know', 'alsoKnow'],
+  ]);
+
+  function findCardLabels(scope) {
+    const out = [];
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_ELEMENT, {
+      acceptNode: (n) => (n === host || ['SCRIPT', 'STYLE', 'NOSCRIPT', 'svg', 'SVG'].includes(n.tagName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    let n = 0;
+    for (let el = walker.nextNode(); el && n < MAX_NODES; el = walker.nextNode(), n++) {
+      if (el.childElementCount !== 0) continue;
+      const t = (el.textContent || '').trim();
+      if (!t || t.length > 25) continue;
+      const type = CARD_LABELS.get(normLabel(t));
+      if (type && !isChrome(el) && isVisible(el)) out.push({ el, type });
+    }
+    return out;
+  }
+
+  /** Each card = the largest ancestor of its labels that holds no label type twice. */
+  function findCards() {
+    const labels = findCardLabels(document.body);
+    const cards = new Set();
+    for (const { el } of labels) {
+      let node = el;
+      while (node.parentElement && node.parentElement !== document.body) {
+        const p = node.parentElement;
+        const types = labels.filter((l) => p.contains(l.el)).map((l) => l.type);
+        if (new Set(types).size !== types.length) break;
+        node = p;
+      }
+      cards.add(node);
+    }
+    return [...cards].filter((c) => c !== document.body && textOf(c).length < 8000);
+  }
+
+  const isListPage = (cards) => cards.length >= 2 || /\/search/i.test(location.pathname);
+
+  function labelValue(labelEl) {
+    let valEl = labelEl.nextElementSibling;
+    while (valEl && !textOf(valEl)) valEl = valEl.nextElementSibling;
+    if (!valEl) {
+      let p = labelEl.parentElement;
+      // label wrapped in its own cell: value is the next cell
+      for (let i = 0; i < 3 && p && !valEl; i++, p = p.parentElement) {
+        valEl = p.nextElementSibling;
+        while (valEl && !textOf(valEl)) valEl = valEl.nextElementSibling;
+      }
+    }
+    if (!valEl) return '';
+    // Skills are often separate chips with CSS-only separators: join the chips.
+    const ownText = [...valEl.childNodes].filter((c) => c.nodeType === 3).map((c) => c.textContent).join('').replace(/[|•·,\s]/g, '');
+    const kids = [...valEl.children].filter((k) => textOf(k));
+    const raw = kids.length >= 2 && !ownText ? kids.map(textOf).join(', ') : textOf(valEl);
+    return raw
+      .replace(/\s*\+\s*\d+\s*more\s*$/i, '')
+      .replace(/\s*[|•·]\s*/g, ', ')
+      .replace(/\s*\n+\s*/g, ', ')
+      .replace(/(,\s*){2,}/g, ', ')
+      .replace(/^[,\s]+|[,\s]+$/g, '');
+  }
+
+  function splitAt(v) {
+    const i = v.search(/\s+at\s+/i);
+    if (i === -1) return [v, ''];
+    return [v.slice(0, i).trim(), v.slice(i).replace(/^\s+at\s+/i, '').trim()];
+  }
+
+  const NAME_RE = /^[A-Za-z][A-Za-z .'-]{1,60}$/;
+  const EXP_RE = /\b(\d+\s*y(?:rs?|ears?)?(?:\s*\d+\s*m(?:onths?)?)?|\d+\s*m(?:onths?)?|fresher)\b/i;
+  const CTC_RE = /(₹\s*[\d.,]+\s*(?:lacs?|lakhs?|crores?|cr|k)?|not disclosed)/i;
+
+  function extractCard(card) {
+    const rec = {};
+    const labels = findCardLabels(card);
+    for (const { el, type } of labels) {
+      const v = labelValue(el);
+      if (!v) continue;
+      if (type === 'current') [rec.designation, rec.company] = splitAt(v);
+      else if (type === 'previous' && !rec.designation) {
+        const [d, c] = splitAt(v);
+        rec.designation = d;
+        rec.company = c ? `${c} (previous)` : '';
+      } else if (type === 'education') rec.education = v;
+      else if (type === 'preferredLocation') rec.preferredLocation = v;
+      else if (type === 'skills') rec.skills = v;
+    }
+
+    const lines = textOf(card).split('\n').map((s) => s.trim()).filter(Boolean);
+    // The name is the first line of the card (the checkbox has no text).
+    const isNameLine = (l) => l.length >= 2 && l.length <= 60 && /[A-Za-z]{2}/.test(l) && !/[₹|@]/.test(l) &&
+      !CARD_LABELS.has(normLabel(l)) && !/^(select|hide|view|call|save|comment)\b/i.test(l) && !EXP_RE.test(l);
+    let nameIdx = lines.findIndex((l) => NAME_RE.test(l) && isNameLine(l));
+    if (nameIdx > 2 || nameIdx === -1) nameIdx = lines.findIndex(isNameLine);
+    if (nameIdx > 2) nameIdx = -1; // too far down the card: not a name
+    if (nameIdx !== -1) rec.name = lines[nameIdx];
+    else return rec;
+    // Meta row (experience, CTC, location) sits between the name and the first label.
+    const firstLabel = lines.findIndex((l, i) => i > nameIdx && [...CARD_LABELS.keys()].some((k) => normLabel(l).startsWith(k)));
+    const head = lines.slice(nameIdx + 1, firstLabel === -1 ? nameIdx + 4 : firstLabel).join(' \n ');
+    const exp = head.match(EXP_RE);
+    const ctc = head.match(CTC_RE);
+    if (exp) rec.totalExperience = exp[0].trim();
+    if (ctc) rec.currentCtc = ctc[0].replace(/\s+/g, ' ').trim();
+    const loc = head.replace(EXP_RE, ' ').replace(CTC_RE, ' ').split('\n').map((s) => s.replace(/\s+/g, ' ').trim()).filter((s) => s && /[A-Za-z]/.test(s));
+    if (loc.length) rec.currentLocation = loc.join(', ');
+
+    // Headline sits just above "View phone number".
+    const vp = lines.findIndex((l) => /^(view phone number|call candidate|view contact)/i.test(l));
+    if (vp > 0 && lines[vp - 1].length > 15 && lines[vp - 1] !== rec.name) rec.summary = lines[vp - 1];
+
+    // Profile link / ID, if the card has a real link.
+    for (const a of card.querySelectorAll('a[href]')) {
+      const href = a.href;
+      if (!/^https?:/i.test(href) || !/(preview|profile|resid|uniq|cand)/i.test(href)) continue;
+      rec.profileUrl = href;
+      try {
+        for (const [k, v] of new URL(href).searchParams) if (/^(uniq|res|resume|profile|cand|candidate)_?id$/i.test(k) && v) rec.profileId = v;
+      } catch { /* ignore bad URLs */ }
+      break;
+    }
+    // Contacts are hidden behind "View phone number" on the list: left blank on purpose.
+    return rec;
+  }
+
+  const cardSig = (r) => [r.name, r.totalExperience, r.currentCtc, r.currentLocation, r.company].map((v) => (v || '').toLowerCase()).join('|');
+
+  function extractList() {
+    return findCards().map(extractCard).filter((r) => r.name);
+  }
+
   // ---------- Messaging ----------
-  async function save(record, mode) {
+  async function save(records, mode) {
     try {
-      return await chrome.runtime.sendMessage({ type: 'CAPTURE_RECORD', record, mode });
+      return await chrome.runtime.sendMessage({ type: 'CAPTURE_RECORD', records, mode });
     } catch {
       return { ok: false, error: 'Extension was reloaded. Refresh this page and try again.' };
     }
@@ -191,14 +327,34 @@
     return { kind: 'error', text: 'Not enough candidate details on this page.' };
   }
 
+  function describeList(res, count) {
+    if (!res || !res.ok) return { kind: 'error', text: (res && res.error) || 'Could not save this page.' };
+    const r = res.result;
+    return { kind: 'success', text: `Page saved: ${count} candidates (${r.added} new, ${r.duplicates} already saved${r.failed ? `, ${r.failed} failed` : ''}).` };
+  }
+
   async function manualCapture() {
+    const cards = findCards();
+    if (isListPage(cards)) {
+      const recs = cards.map(extractCard).filter((r) => r.name);
+      if (!recs.length) {
+        const msg = { kind: 'error', text: 'No candidate cards found on this page yet. Wait for results to load.' };
+        toast(msg);
+        return { ok: false, error: msg.text };
+      }
+      recs.forEach((r) => sent.add(cardSig(r)));
+      const res = await save(recs, 'manual');
+      const msg = describeList(res, recs.length);
+      toast(msg);
+      return { ok: res && res.ok, message: msg.text, kind: msg.kind };
+    }
     const rec = extract();
     if (!hasIdentity(rec)) {
-      const msg = { kind: 'error', text: 'No candidate details found. Open a candidate profile first.' };
+      const msg = { kind: 'error', text: 'No candidate details found. Open a candidate profile or search results first.' };
       toast(msg);
       return { ok: false, error: msg.text };
     }
-    const res = await save(rec, 'manual');
+    const res = await save([rec], 'manual');
     const msg = describe(res, rec);
     toast(msg);
     return { ok: res && res.ok, message: msg.text, kind: msg.kind };
@@ -207,39 +363,52 @@
   // ---------- Auto-capture while a collection is running ----------
   let status = 'idle';
   let timer = null;
+  let pageMode = 'profile';
+  let cardCount = 0;
   const sent = new Set();
 
   function schedule() {
     clearTimeout(timer);
-    timer = setTimeout(autoCapture, 1500);
+    timer = setTimeout(onPageSettled, 1500);
   }
 
-  async function autoCapture() {
+  async function onPageSettled() {
+    const cards = findCards();
+    pageMode = isListPage(cards) ? 'list' : 'profile';
+    cardCount = cards.length;
+    renderStatus();
     if (status !== 'running') return;
+
+    if (pageMode === 'list') {
+      const recs = cards.map(extractCard).filter((r) => r.name && !sent.has(cardSig(r)));
+      if (!recs.length) return;
+      recs.forEach((r) => sent.add(cardSig(r)));
+      const res = await save(recs, 'auto');
+      if (res && res.ignored) return;
+      toast(describeList(res, recs.length));
+      return;
+    }
     const rec = extract();
     if (!looksLikeProfile(rec)) return;
     const sig = `${location.href}|${rec.name.toLowerCase()}`;
     if (sent.has(sig)) return;
     sent.add(sig);
-    const res = await save(rec, 'auto');
+    const res = await save([rec], 'auto');
     if (res && res.ignored) return;
     toast(describe(res, rec));
   }
 
   chrome.storage.local.get('collection').then(({ collection }) => {
     status = (collection && collection.status) || 'idle';
-    renderStatus();
-    if (status === 'running') schedule();
+    schedule();
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !changes.collection) return;
     status = (changes.collection.newValue && changes.collection.newValue.status) || 'idle';
     renderStatus();
-    if (status === 'running') schedule();
+    schedule();
   });
-  new MutationObserver(() => {
-    if (status === 'running') schedule();
-  }).observe(document.documentElement, { childList: true, subtree: true });
+  new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
 
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (sender.id !== chrome.runtime.id) return false;
@@ -279,7 +448,8 @@
 
   function renderStatus() {
     dot.className = `dot ${status}`;
-    btn.title = status === 'running' ? 'Collection running: profiles you open are saved automatically. Click to save now.' : status === 'paused' ? 'Collection paused. Click to save this profile.' : 'Save the candidate profile shown on this page';
+    root.querySelector('.lbl').textContent = pageMode === 'list' ? `Save this page (${cardCount})` : 'Save profile';
+    btn.title = status === 'running' ? 'Collection running: candidates on pages you open are saved automatically. Click to save now.' : status === 'paused' ? 'Collection paused. Click to save this profile.' : 'Save the candidate profile shown on this page';
   }
 
   function toast({ kind, text }) {

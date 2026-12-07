@@ -64,5 +64,6 @@ test('validity and merge-without-overwrite', () => {
 
 test('fallback key only from name + company/designation', () => {
   assert.equal(dedupeKeys(normalizeRecord({ name: 'Only Name' })).keyFallback, undefined);
+  assert.equal(dedupeKeys(normalizeRecord({ name: 'Divakar', currentLocation: 'Noida', totalExperience: '4y 6m' })).keyFallback, '~|divakar|noida|4y 6m');
   assert.equal(dedupeKeys(normalizeRecord({ name: 'Ravi  K', company: 'Acme' })).keyFallback, 'ravi k|acme|');
 });
